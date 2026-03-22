@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Cyclist Home Gym</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f4f6fb}
+  button{font-family:inherit;cursor:pointer}
+  a{font-family:inherit}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState, useEffect, useRef} = React;
+
+const lerp = (a,b,t) => a+(b-a)*t;
+const ease = t => t<0.5?2*t*t:-1+(4-2*t)*t;
+const cycle = (t,s=1) => (Math.sin(t*s*Math.PI*2)+1)/2;
+const R = d => d*Math.PI/180;
+
+function Bone({x1,y1,x2,y2,w=5,color="#333"}){
+  return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={w} strokeLinecap="round"/>;
+}
+function Joint({x,y,r=4,color="#e8590c"}){
+  return <circle cx={x} cy={y} r={r} fill={color} stroke="#fff" strokeWidth={1.5}/>;
+}
+function Head({x,y,r=10}){
+  return <g>
+    <circle cx={x} cy={y} r={r} fill="#f5cba7" stroke="#333" strokeWidth={2.5}/>
+    <circle cx={x-3} cy={y-1} r={1.5} fill="#333"/>
+    <circle cx={x+3} cy={y-1} r={1.5} fill="#333"/>
+  </g>;
+}
+function Floor({y,x1=5,x2=135}){
+  return <g>
+    <line x1={x1} y1={y} x2={x2} y2={y} stroke="#999" strokeWidth={2} strokeLinecap="round"/>
+    {Array.from({length:8}).map((_,i)=><line key={i} x1={x1+i*18+6} y1={y} x2={x1+i*18} y2={y+6} stroke="#bbb" strokeWidth={1}/>)}
+  </g>;
+}
+function Box({x,y,w,h}){
+  return <rect x={x} y={y} width={w} height={h} rx={3} fill="#d5d5d5" stroke="#aaa" strokeWidth={1.5}/>;
+}
+
+function GluteBridge({t}){
+  const p=ease(cycle(t,0.5));
+  const fy=105,shX=32,shY=fy-8,footX=88,footY=fy,kneeX=80,kneeY=fy-32;
+  const hipX=62,hipY=lerp(fy-10,fy-46,p),headX=20,headY=lerp(fy-20,fy-18,p);
+  return <svg viewBox="0 0 140 120" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={kneeX} y2={kneeY}/>
+    <Bone x1={kneeX} y1={kneeY} x2={footX} y2={footY}/>
+    <Bone x1={shX} y1={shY} x2={shX-10} y2={fy} w={4}/>
+    <Joint x={shX} y={shY}/><Joint x={hipX} y={hipY}/><Joint x={kneeX} y={kneeY}/>
+    <Head x={headX} y={headY}/>
+    {p>0.2&&<text x={hipX+4} y={hipY-8} fontSize={14} fill="#e8590c" fontWeight="bold">↑</text>}
+  </svg>;
+}
+
+function SplitSquat({t}){
+  const p=ease(cycle(t,0.5));
+  const fy=115,boxY=95,drop=lerp(0,28,p);
+  const hipX=58,hipY=62+drop,shX=56,shY=hipY-32,headX=56,headY=shY-12;
+  const fKX=42,fKY=88+drop*0.5,fFX=35,fFY=fy,rKX=84,rKY=hipY+16,rFX=98,rFY=boxY;
+  return <svg viewBox="0 0 140 128" width="100%" height="100%">
+    <Floor y={fy} x2={70}/>
+    <Box x={80} y={boxY} w={42} h={20}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={fKX} y2={fKY}/>
+    <Bone x1={fKX} y1={fKY} x2={fFX} y2={fFY}/>
+    <Bone x1={hipX} y1={hipY} x2={rKX} y2={rKY}/>
+    <Bone x1={rKX} y1={rKY} x2={rFX} y2={rFY}/>
+    <Bone x1={shX} y1={shY+8} x2={shX-16} y2={shY+24} w={4}/>
+    <Bone x1={shX} y1={shY+8} x2={shX+16} y2={shY+24} w={4}/>
+    <Joint x={hipX} y={hipY}/><Joint x={fKX} y={fKY}/><Joint x={rKX} y={rKY}/><Joint x={shX} y={shY}/>
+  </svg>;
+}
+
+function SingleLegRDL({t}){
+  const p=ease(cycle(t,0.45));
+  const fy=112,footX=58,footY=fy,kneeX=60,kneeY=fy-38,hipX=62,hipY=fy-65;
+  const tA=lerp(-88,-20,p),tLen=42;
+  const shX=hipX+Math.cos(tA*Math.PI/180)*tLen,shY=hipY+Math.sin(tA*Math.PI/180)*tLen;
+  const hdA=tA-10,hLen=12;
+  const hdX=shX+Math.cos(hdA*Math.PI/180)*hLen,hdY=shY+Math.sin(hdA*Math.PI/180)*hLen;
+  const rA=tA+175,rLen=36;
+  const rX=hipX+Math.cos(rA*Math.PI/180)*rLen,rY=hipY+Math.sin(rA*Math.PI/180)*rLen;
+  const armA=tA+90,armX=shX+Math.cos(armA*Math.PI/180)*20,armY=shY+Math.sin(armA*Math.PI/180)*20;
+  return <svg viewBox="0 0 140 125" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Bone x1={footX} y1={footY} x2={kneeX} y2={kneeY}/>
+    <Bone x1={kneeX} y1={kneeY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={shX} y2={shY}/>
+    <Bone x1={hipX} y1={hipY} x2={rX} y2={rY}/>
+    <Bone x1={shX} y1={shY} x2={armX} y2={armY} w={4}/>
+    <Joint x={kneeX} y={kneeY}/><Joint x={hipX} y={hipY}/><Joint x={shX} y={shY}/>
+    <Head x={hdX} y={hdY} r={9}/>
+  </svg>;
+}
+
+function PushUp({t}){
+  const p=ease(cycle(t,0.5));
+  const fy=108,feetX=112,feetY=fy,hipX=82,hipY=fy-10;
+  const chX=42,chY=lerp(fy-4,fy-26,p),headX=26,headY=chY-12;
+  const el1X=46,el1Y=lerp(fy-2,chY+14,p),el2X=62,el2Y=lerp(fy-2,chY+12,p);
+  return <svg viewBox="0 0 140 118" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={chX} y1={chY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={feetX} y2={feetY}/>
+    <Bone x1={chX} y1={chY+4} x2={el1X} y2={el1Y} w={4}/>
+    <Bone x1={el1X} y1={el1Y} x2={46} y2={fy} w={4}/>
+    <Bone x1={chX+10} y1={chY+4} x2={el2X} y2={el2Y} w={4}/>
+    <Bone x1={el2X} y1={el2Y} x2={62} y2={fy} w={4}/>
+    <Joint x={chX} y={chY}/><Joint x={hipX} y={hipY}/>
+    <Joint x={el1X} y={el1Y} color="#aaa"/><Joint x={el2X} y={el2Y} color="#aaa"/>
+  </svg>;
+}
+
+function Plank({t}){
+  const fy=106,b=Math.sin(t*2)*1.2;
+  const chX=36,chY=fy-18+b,hipX=84,hipY=fy-13+b,headX=20,headY=chY-10;
+  return <svg viewBox="0 0 140 115" width="100%" height="100%">
+    <Floor y={fy}/>
+    <line x1={headX} y1={headY+9} x2={112} y2={fy} stroke="#e8590c" strokeWidth={1.2} strokeDasharray="5 4" opacity={0.5}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={chX} y1={chY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={112} y2={fy}/>
+    <Bone x1={chX} y1={chY+4} x2={chX+6} y2={fy} w={4}/>
+    <Bone x1={chX+14} y1={chY+4} x2={chX+22} y2={fy} w={4}/>
+    <Joint x={chX} y={chY}/><Joint x={hipX} y={hipY}/>
+    <text x={96} y={fy-28} fontSize={10} fill="#e8590c" fontWeight="bold">STRAIGHT!</text>
+  </svg>;
+}
+
+function HipFlexor({t}){
+  const p=ease(cycle(t,0.4));
+  const fy=113,push=lerp(0,8,p);
+  const hipX=62+push,hipY=68,shX=hipX-4,shY=hipY-34,headX=shX,headY=shY-12;
+  const fKX=42,fKY=88,fFX=35,fFY=fy,rKX=92+push*0.3,rKY=fy;
+  return <svg viewBox="0 0 140 125" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={fKX} y2={fKY}/>
+    <Bone x1={fKX} y1={fKY} x2={fFX} y2={fFY}/>
+    <Bone x1={hipX} y1={hipY} x2={rKX} y2={rKY}/>
+    <Bone x1={shX} y1={shY+6} x2={shX-18} y2={shY-20} w={4}/>
+    <Bone x1={shX} y1={shY+6} x2={shX+18} y2={shY-20} w={4}/>
+    <Joint x={hipX} y={hipY}/><Joint x={fKX} y={fKY}/><Joint x={shX} y={shY}/>
+    {p>0.3&&<text x={hipX+10} y={hipY+6} fontSize={13} fill="#e8590c" fontWeight="bold">→</text>}
+  </svg>;
+}
+
+function SquatJump({t}){
+  const raw=(Math.sin(t*1.5*Math.PI*2)+1)/2;
+  const airborne=raw>0.6;
+  const lift=airborne?Math.sin(((raw-0.6)/0.4)*Math.PI)*36:0;
+  const squat=airborne?0:ease(1-raw/0.6)*0.8;
+  const fy=112,footY=fy-lift,kneeY=fy-40-squat*18-lift,hipY=fy-68-squat*8-lift;
+  const shY=hipY-30,headY=shY-12;
+  const armA=airborne?-50:-10-squat*25;
+  return <svg viewBox="0 0 140 128" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Head x={70} y={headY}/>
+    <Bone x1={70} y1={shY} x2={70} y2={hipY}/>
+    <Bone x1={70} y1={hipY} x2={54} y2={kneeY}/>
+    <Bone x1={70} y1={hipY} x2={86} y2={kneeY}/>
+    <Bone x1={54} y1={kneeY} x2={50} y2={footY}/>
+    <Bone x1={86} y1={kneeY} x2={90} y2={footY}/>
+    <Bone x1={70} y1={shY+8} x2={70-16} y2={shY+8+Math.cos(armA*Math.PI/180)*22} w={4}/>
+    <Bone x1={70} y1={shY+8} x2={70+16} y2={shY+8+Math.cos(armA*Math.PI/180)*22} w={4}/>
+    <Joint x={70} y={hipY}/><Joint x={54} y={kneeY}/><Joint x={86} y={kneeY}/><Joint x={70} y={shY}/>
+    {airborne&&<text x={92} y={headY} fontSize={16} fill="#e8590c" fontWeight="bold">↑</text>}
+  </svg>;
+}
+
+function StepUp({t}){
+  const p=ease(cycle(t,0.5));
+  const fy=115,boxY=94;
+  const hipX=58,hipY=boxY-58,shX=56,shY=hipY-30,headX=56,headY=shY-12;
+  const sKX=50,sKY=boxY-30,sFX=48,sFY=boxY;
+  const dKX=70,dKY=lerp(hipY+22,hipY-14,p);
+  return <svg viewBox="0 0 140 128" width="100%" height="100%">
+    <Floor y={fy} x1={78}/>
+    <Box x={26} y={boxY} w={54} h={21}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={sKX} y2={sKY}/>
+    <Bone x1={sKX} y1={sKY} x2={sFX} y2={sFY}/>
+    <Bone x1={hipX} y1={hipY} x2={dKX} y2={dKY}/>
+    <Bone x1={dKX} y1={dKY} x2={dKX+4} y2={dKY+22}/>
+    <Bone x1={shX} y1={shY+8} x2={shX-16} y2={shY+24} w={4}/>
+    <Bone x1={shX} y1={shY+8} x2={shX+16} y2={shY+8-p*18} w={4}/>
+    <Joint x={hipX} y={hipY}/><Joint x={sKX} y={sKY}/><Joint x={dKX} y={dKY}/><Joint x={shX} y={shY}/>
+  </svg>;
+}
+
+function NordicCurl({t}){
+  const p=ease(cycle(t,0.4));
+  const fy=108,kX=65,kY=fy,aX=90,aY=fy,hipX=65,hipY=fy-36;
+  const tA=lerp(-88,-18,p),tLen=44;
+  const shX=hipX+Math.cos(tA*Math.PI/180)*tLen,shY=hipY+Math.sin(tA*Math.PI/180)*tLen;
+  const hdA=tA-12,hdX=shX+Math.cos(hdA*Math.PI/180)*12,hdY=shY+Math.sin(hdA*Math.PI/180)*12;
+  const armA=tA+85,armX=shX+Math.cos(armA*Math.PI/180)*22,armY=shY+Math.sin(armA*Math.PI/180)*22;
+  return <svg viewBox="0 0 140 118" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Box x={84} y={fy-18} w={38} h={18}/>
+    <Bone x1={kX} y1={kY} x2={aX} y2={aY}/>
+    <Bone x1={kX} y1={kY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={shX} y2={shY}/>
+    <Bone x1={shX} y1={shY} x2={armX} y2={armY} w={4}/>
+    <Joint x={kX} y={kY}/><Joint x={hipX} y={hipY}/><Joint x={shX} y={shY}/>
+    <Head x={hdX} y={hdY} r={9}/>
+    {p>0.15&&<text x={shX-10} y={shY+20} fontSize={10} fill="#e8590c" fontWeight="bold">SLOW!</text>}
+  </svg>;
+}
+
+function DeadBug({t}){
+  const p=cycle(t,0.55);
+  const fy=108,cx=70,tT=55,tB=85;
+  const lAY=lerp(tT+6,tT-22,p),rAY=lerp(tT-12,tT+6,p);
+  const lLX=lerp(cx-20,cx-38,p),lLY=lerp(tB+14,tB+28,p),rKY=lerp(tB+6,tB-18,p);
+  return <svg viewBox="0 0 140 118" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Head x={cx} y={tT-12}/>
+    <Bone x1={cx} y1={tT} x2={cx} y2={tB}/>
+    <Bone x1={cx} y1={tT+10} x2={cx-24} y2={lAY} w={4} color={p>0.5?"#e8590c":"#333"}/>
+    <Bone x1={cx} y1={tT+10} x2={cx+20} y2={rAY} w={4}/>
+    <Bone x1={cx} y1={tB} x2={cx+22} y2={rKY} color={p>0.5?"#e8590c":"#333"}/>
+    <Bone x1={cx+22} y1={rKY} x2={cx+28} y2={rKY+18} color={p>0.5?"#e8590c":"#333"}/>
+    <Bone x1={cx} y1={tB} x2={lLX} y2={lLY}/>
+    <Joint x={cx} y={tT}/><Joint x={cx} y={tB}/>
+    <Joint x={cx-24} y={lAY} color="#aaa"/>
+    <Joint x={cx+22} y={rKY} color={p>0.5?"#e8590c":"#aaa"}/>
+  </svg>;
+}
+
+function SidePlank({t}){
+  const fy=108,b=Math.sin(t*2)*1.5;
+  const aX=112,aY=fy,hipX=76,hipY=fy-30+b,shX=40,shY=fy-18+b,headX=24,headY=shY-10;
+  const tAX=hipX-6,tAY=hipY-34+b;
+  return <svg viewBox="0 0 140 115" width="100%" height="100%">
+    <Floor y={fy}/>
+    <line x1={headX-2} y1={headY+8} x2={aX} y2={aY} stroke="#e8590c" strokeWidth={1.2} strokeDasharray="5 4" opacity={0.45}/>
+    <Head x={headX} y={headY}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={aX} y2={aY}/>
+    <Bone x1={shX} y1={shY+2} x2={shX+6} y2={fy} w={4}/>
+    <Bone x1={hipX-8} y1={hipY-4} x2={tAX} y2={tAY} w={4}/>
+    <Joint x={shX} y={shY}/><Joint x={hipX} y={hipY}/><Joint x={aX} y={aY}/>
+  </svg>;
+}
+
+function ThoracicRotation({t}){
+  const p=ease(cycle(t,0.4));
+  const fy=108,aX=102,aY=fy,kX=80,kY=fy-20,hipX=62,hipY=fy-10,shX=38,shY=fy-16,headX=22,headY=fy-22;
+  const bAX=shX+20,bAY=shY-10;
+  const rotA=lerp(-30,150,p);
+  const tAX=shX+Math.cos(rotA*Math.PI/180)*26,tAY=shY+Math.sin(rotA*Math.PI/180)*26;
+  return <svg viewBox="0 0 140 115" width="100%" height="100%">
+    <Floor y={fy}/>
+    <Head x={headX} y={headY} r={8}/>
+    <Bone x1={shX} y1={shY} x2={hipX} y2={hipY}/>
+    <Bone x1={hipX} y1={hipY} x2={kX} y2={kY}/>
+    <Bone x1={kX} y1={kY} x2={aX} y2={aY}/>
+    <Bone x1={shX} y1={shY} x2={bAX} y2={bAY} w={4}/>
+    <Bone x1={shX} y1={shY} x2={tAX} y2={tAY} w={4} color="#e8590c"/>
+    <circle cx={tAX} cy={tAY} r={5} fill="#e8590c"/>
+    <Joint x={shX} y={shY}/><Joint x={hipX} y={hipY}/><Joint x={kX} y={kY}/>
+    <path d={`M ${shX+22} ${shY-8} A 26 26 0 0 1 ${shX-20} ${shY+8}`} fill="none" stroke="#e8590c" strokeWidth={1} strokeDasharray="3 3" opacity={0.4}/>
+  </svg>;
+}
+
+const SESSIONS = {
+  A: { label:"Session A – Strength & Stability", day:"e.g. Tuesday", color:"#e8590c",
+    exercises:[
+      {name:"Glute Bridge",sets:"3×12",duration:180,muscle:"Glutes / Posterior chain",tip:"Drive hips up, squeeze glutes at top. Keep feet flat.",video:"https://www.youtube.com/watch?v=OUgsJ8-Vi0E",Anim:GluteBridge},
+      {name:"Bulgarian Split Squat",sets:"3×8 each leg",duration:240,muscle:"Quads / Glutes",tip:"Rear foot elevated. Keep torso upright, knee tracks toes.",video:"https://www.youtube.com/watch?v=2C-uNgKwPLE",Anim:SplitSquat},
+      {name:"Single-Leg Romanian Deadlift",sets:"3×8 each",duration:240,muscle:"Hamstrings / Balance",tip:"Hinge at hip, slight knee bend, keep back flat.",video:"https://www.youtube.com/watch?v=fMSaHp198gg",Anim:SingleLegRDL},
+      {name:"Push-Up",sets:"3×12",duration:180,muscle:"Chest / Shoulders / Triceps",tip:"Body in a straight line. Lower chest to floor, elbows ~45°.",video:"https://www.youtube.com/watch?v=IODxDxX7oi4",Anim:PushUp},
+      {name:"Plank",sets:"3×45 sec",duration:180,muscle:"Core / Anterior chain",tip:"Squeeze abs and glutes. Don't let hips sag.",video:"https://www.youtube.com/watch?v=pSHjTRCQxIw",Anim:Plank},
+      {name:"Hip Flexor Stretch",sets:"2×45 sec each",duration:120,muscle:"Mobility",tip:"Lunge position, push hips forward gently.",video:"https://www.youtube.com/watch?v=YqF8GKdGENs",Anim:HipFlexor},
+    ]},
+  B: { label:"Session B – Power & Core", day:"e.g. Friday", color:"#1971c2",
+    exercises:[
+      {name:"Squat Jump",sets:"3×10",duration:180,muscle:"Quads / Power",tip:"Land softly, full squat depth. Drive arms up on jump.",video:"https://www.youtube.com/watch?v=CVaEhXotL7M",Anim:SquatJump},
+      {name:"Step-Up with Knee Drive",sets:"3×10 each",duration:240,muscle:"Glutes / Hip flexors",tip:"Use a sturdy chair or step. Drive knee up explosively.",video:"https://www.youtube.com/watch?v=dQqApCGd5Ss",Anim:StepUp},
+      {name:"Nordic Hamstring Curl",sets:"3×6",duration:200,muscle:"Hamstrings – injury prevention",tip:"Anchor feet under sofa. Lower body as slow as possible.",video:"https://www.youtube.com/watch?v=d8AAPcYxPo8",Anim:NordicCurl},
+      {name:"Dead Bug",sets:"3×10 each side",duration:200,muscle:"Deep core / Coordination",tip:"Press lower back into floor throughout. Move slowly.",video:"https://www.youtube.com/watch?v=4XLEnwUr1d8",Anim:DeadBug},
+      {name:"Side Plank",sets:"3×30 sec each",duration:180,muscle:"Lateral core / Hip stability",tip:"Keep hips stacked and raised. Don't let them sag.",video:"https://www.youtube.com/watch?v=K2KACpMCNB8",Anim:SidePlank},
+      {name:"Thoracic Rotation Stretch",sets:"2×45 sec each",duration:120,muscle:"Mobility / Upper back",tip:"Lie on side, knees bent. Rotate top arm open.",video:"https://www.youtube.com/watch?v=0LM-4mHxTe4",Anim:ThoracicRotation},
+    ]},
+};
+
+const REST=30;
+const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+
+function AnimFigure({Anim,accent}){
+  const [t,setT]=useState(0);
+  useEffect(()=>{
+    let f,s=null;
+    const loop=ts=>{if(!s)s=ts;setT((ts-s)/1000);f=requestAnimationFrame(loop);};
+    f=requestAnimationFrame(loop);
+    return()=>cancelAnimationFrame(f);
+  },[]);
+  return <div style={{width:140,height:116,background:"#f0f2f5",borderRadius:12,border:`2px solid ${accent}44`,flexShrink:0,overflow:"hidden",display:"flex",alignItems:"center",justifyContent:"center"}}>
+    <Anim t={t}/>
+  </div>;
+}
+
+function Card({ex,accent,onNext,onSkip,onPrev,isLast,isFirst}){
+  const [timer,setTimer]=useState(ex.duration);
+  const [running,setRunning]=useState(false);
+  const [done,setDone]=useState(false);
+  const [rest,setRest]=useState(REST);
+  const iv=useRef(),rv=useRef();
+  const start=()=>{
+    if(running||done)return;
+    setRunning(true);
+    iv.current=setInterval(()=>setTimer(t=>{
+      if(t<=1){clearInterval(iv.current);setRunning(false);setDone(true);
+        let r=REST;rv.current=setInterval(()=>{r--;setRest(r);if(r<=0)clearInterval(rv.current);},1000);return 0;}
+      return t-1;
+    }),1000);
+  };
+  const reset=()=>{
+    clearInterval(iv.current);clearInterval(rv.current);
+    setTimer(ex.duration);setRunning(false);setDone(false);setRest(REST);
+  };
+  const btn=(onClick,bg,color,text)=><button onClick={onClick} style={{background:bg,color,border:"none",borderRadius:8,padding:"8px 14px",fontWeight:600,fontSize:13,cursor:"pointer"}}>{text}</button>;
+  return <div style={{background:"#fff",borderRadius:16,boxShadow:"0 2px 16px rgba(0,0,0,0.07)",padding:16,marginBottom:14}}>
+    <div style={{display:"flex",gap:14}}>
+      <AnimFigure Anim={ex.Anim} accent={accent}/>
+      <div style={{flex:1}}>
+        <div style={{fontWeight:700,fontSize:16,color:"#1a1a2e"}}>{ex.name}</div>
+        <div style={{fontSize:12,color:"#888",marginTop:2}}>{ex.muscle}</div>
+        <div style={{fontWeight:600,color:accent,marginTop:3,fontSize:13}}>{ex.sets}</div>
+        {!done?<div style={{fontSize:26,fontWeight:700,color:running?accent:"#ccc",marginTop:4}}>{fmt(timer)}</div>
+          :rest>0?<div style={{fontSize:13,color:"#888",marginTop:6}}>Rest: {rest}s</div>
+          :<div style={{fontSize:20,marginTop:4}}>✅</div>}
+      </div>
+    </div>
+    <div style={{background:"#f8f9fa",borderRadius:10,padding:"9px 13px",marginTop:12,fontSize:13,color:"#555"}}>💡 {ex.tip}</div>
+    <a href={ex.video} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:11,background:"#ff0000",color:"#fff",textDecoration:"none",borderRadius:8,padding:"7px 14px",fontWeight:600,fontSize:13}}>▶ Watch on YouTube</a>
+    <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+      {!running&&!done&&btn(start,accent,"#fff","▶ Start")}
+      {(running||done)&&btn(reset,"#f1f3f5","#555","↺ Reset")}
+      {!isFirst&&btn(onPrev,"#f1f3f5","#555","← Prev")}
+      {btn(onSkip,"#f1f3f5","#888","Skip →")}
+      {done&&rest<=0&&btn(onNext,"#2f9e44","#fff",isLast?"Finish 🎉":"Next →")}
+    </div>
+  </div>;
+}
+
+function App(){
+  const [session,setSession]=useState(null);
+  const [step,setStep]=useState(0);
+  const [done,setDone]=useState(false);
+  const s=session?SESSIONS[session]:null;
+  const ex=s?.exercises??[];
+  const next=()=>step+1>=ex.length?setDone(true):setStep(v=>v+1);
+  const prev=()=>step>0&&setStep(v=>v-1);
+
+  if(!session) return <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#1a1a2e,#16213e)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24}}>
+    <div style={{fontSize:48,marginBottom:8}}>🚴</div>
+    <div style={{color:"#fff",fontSize:26,fontWeight:800,marginBottom:6}}>Cyclist Home Gym</div>
+    <div style={{color:"#aaa",fontSize:13,marginBottom:36}}>2 × 30-min weekly sessions · No spinning</div>
+    {Object.entries(SESSIONS).map(([k,s])=><button key={k} onClick={()=>{setSession(k);setStep(0);setDone(false);}} style={{width:300,background:s.color,color:"#fff",border:"none",borderRadius:14,padding:"18px 24px",marginBottom:14,cursor:"pointer",textAlign:"left",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
+      <div style={{fontWeight:800,fontSize:17}}>{s.label}</div>
+      <div style={{fontSize:12,opacity:0.85,marginTop:4}}>{s.day} · {s.exercises.length} exercises · ~30 min</div>
+    </button>)}
+  </div>;
+
+  if(done) return <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#1a1a2e,#16213e)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,color:"#fff",textAlign:"center"}}>
+    <div style={{fontSize:64}}>🎉</div>
+    <div style={{fontSize:24,fontWeight:800,marginTop:14}}>Session Complete!</div>
+    <div style={{color:"#aaa",marginTop:8,fontSize:14}}>Great work! Your legs will thank you on the next ride.</div>
+    <button onClick={()=>setSession(null)} style={{marginTop:28,background:s.color,color:"#fff",border:"none",borderRadius:12,padding:"13px 30px",fontWeight:700,cursor:"pointer",fontSize:15}}>← Back to Sessions</button>
+  </div>;
+
+  return <div style={{minHeight:"100vh",background:"#f4f6fb"}}>
+    <div style={{background:s.color,color:"#fff",padding:"16px 18px 12px"}}>
+      <button onClick={()=>setSession(null)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"none",borderRadius:8,padding:"5px 12px",cursor:"pointer",marginBottom:8,fontSize:12}}>← Sessions</button>
+      <div style={{fontWeight:800,fontSize:18}}>{s.label}</div>
+      <div style={{display:"flex",gap:5,marginTop:8}}>
+        {ex.map((_,i)=><div key={i} style={{width:24,height:5,borderRadius:4,background:i<step?"rgba(255,255,255,0.9)":i===step?"#fff":"rgba(255,255,255,0.3)",outline:i===step?"2px solid #fff":"none"}}/>)}
+      </div>
+      <div style={{fontSize:12,opacity:0.85,marginTop:5}}>Exercise {step+1} of {ex.length}</div>
+    </div>
+    <div style={{padding:14,maxWidth:600,margin:"0 auto"}}>
+      <Card key={step} ex={ex[step]} accent={s.color} onNext={next} onSkip={next} onPrev={prev} isLast={step===ex.length-1} isFirst={step===0}/>
+      <div style={{marginTop:4}}>
+        <div style={{fontSize:12,fontWeight:600,color:"#999",marginBottom:6}}>UP NEXT</div>
+        {ex.slice(step+1,step+3).map((e,i)=><div key={i} style={{background:"#fff",borderRadius:12,padding:"10px 14px",marginBottom:7,display:"flex",justifyContent:"space-between",opacity:0.65}}>
+          <div style={{fontWeight:600,fontSize:14}}>{e.name}</div>
+          <div style={{fontSize:12,color:s.color,fontWeight:600}}>{e.sets}</div>
+        </div>)}
+      </div>
+    </div>
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
